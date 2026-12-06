@@ -33,6 +33,12 @@ const tron2kda = require('./lib/tron2kda');
 const { ethers } = require('ethers');
 const ktime = require('./lib/kdatime');
 const QRCode = require('qrcode');
+// Indexador propio. La clave identifica el CANAL «Koberlet-escritorio» ante kdaindex
+// (id 9, creada el 06-10-2026). No es un secreto: va dentro del .exe que se reparte y
+// solo da el nivel gratis; está puesta para que el historial siga cuando kdaindex
+// cierre el acceso anónimo. Revocable desde el panel del indexador.
+const KDAINDEX = 'https://kdaindex.dnns.es';
+const KDAINDEX_CAB = { 'X-API-Key': 'kdx_DzAh-SPt1hNiznSCzcQjClnScGRTsA2J' };
 // Ledger: carga PEREZOSA (node-hid es un módulo nativo; si fallara en algún equipo, la app debe arrancar igual).
 let _ledger = null;
 function ledger() { if (!_ledger) _ledger = require('./lib/ledger'); return _ledger; }
@@ -635,8 +641,8 @@ ipcMain.handle('visor:cuenta', async (_e, { red, direccion } = {}) => {
   // esta caido o va detras del bloque, el resto de la ficha se ensena igual.
   let movs = [], crudos = [];
   try {
-    const r = await fetch('https://kdaindex.dnns.es/txs/account/' + encodeURIComponent(direccion) + '?limit=300',
-      { signal: AbortSignal.timeout(10000) });
+    const r = await fetch(KDAINDEX + '/txs/account/' + encodeURIComponent(direccion) + '?limit=300',
+      { headers: KDAINDEX_CAB, signal: AbortSignal.timeout(10000) });
     if (r.ok) {
       const j = await r.json();
       crudos = Array.isArray(j) ? j : [];
@@ -2184,10 +2190,10 @@ const saveHistCache = (o) => { try { fs.writeFileSync(HISTCACHE(), JSON.stringif
 async function fetchAccountTxs(account) {
   const cache = loadHistCache();
   const prev = cache[account] || [];
-  let url = 'https://kdaindex.dnns.es/txs/account/' + encodeURIComponent(account) + '?limit=50';
+  let url = KDAINDEX + '/txs/account/' + encodeURIComponent(account) + '?limit=50';
   if (prev.length) { const last = prev.reduce((m, t) => (t.blockTime > m ? t.blockTime : m), prev[0].blockTime); url += '&desde=' + String(last).slice(0, 10); } // solo lo nuevo desde el último día conocido
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(6000) });
+    const r = await fetch(url, { headers: KDAINDEX_CAB, signal: AbortSignal.timeout(6000) });
     const arr = await r.json();
     if (Array.isArray(arr)) {
       const byKey = {};
