@@ -1,0 +1,7 @@
+{
+  "notes": "Mismo número de versión en todos los sistemas: Windows, Mac, Android e iPhone pasan a la 2.17.0. / Same version number on every system: Windows, Mac, Android and iPhone move to 2.17.0.",
+  "notes_i18n": {
+    "es": "UNA SOLA VERSIÓN PARA TODOS\n\n- Koberlet lleva ahora el mismo número en Windows, Mac, Android e iPhone: 2.17.0. Así es más fácil saber si tienes la última, sea cual sea tu dispositivo.\n- En el ordenador no cambia nada de cómo funciona: es la misma app que la 2.16.16.",
+    "en": "ONE VERSION FOR ALL\n\n- Koberlet now carries the same number on Windows, Mac, Android and iPhone: 2.17.0. That makes it easier to tell whether you have the latest, whatever your device.\n- On the computer nothing changes in how it works: it is the same app as 2.16.16."
+  }
+}
