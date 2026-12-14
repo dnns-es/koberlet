@@ -1,0 +1,7 @@
+{
+  "notes": "Fixes the 2.17.1: an Ethereum server that goes quiet no longer leaves the card as \"no connection\" — Koberlet drops it after 7 seconds and tries the next one. / Corrige la 2.17.1: un servidor de Ethereum que se queda callado ya no deja la tarjeta en «sin conexión»: Koberlet lo suelta a los 7 segundos y prueba el siguiente.",
+  "notes_i18n": {
+    "es": "CORRIGE LA 2.17.1\n\n- Un servidor de Ethereum que acepta la conexión y luego se queda callado ya no deja la tarjeta en «sin conexión»: Koberlet lo suelta a los 7 segundos y prueba el siguiente.\n- Ante «demasiadas peticiones» ya no se insiste con el mismo servidor: se cambia de servidor directamente, que es lo que arregla el problema.",
+    "en": "FIXES 2.17.1\n\n- An Ethereum server that accepts the connection and then goes quiet no longer leaves the card showing \"no connection\": Koberlet drops it after 7 seconds and tries the next one.\n- On \"too many requests\" it no longer insists with the same server: it switches server straight away, which is what actually fixes the problem."
+  }
+}

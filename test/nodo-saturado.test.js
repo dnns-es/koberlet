@@ -60,6 +60,23 @@ function nodoFalso(modo) {
   comprueba('revert: el error llega tal cual', msg, 'CALL_EXCEPTION');
   pr.destroy(); rev.srv.close(); sano.srv.close();
 
+  // Un nodo que acepta la conexion y se calla: antes se comia los 300 s de fabrica de ethers
+  // y la tarjeta salia «sin conexion» sin haber probado una sola reserva (14-12-2026).
+  const mudo = await new Promise(ok => { const srv = http.createServer(() => {}); srv.listen(0, '127.0.0.1', () => ok({ url: 'http://127.0.0.1:' + srv.address().port, srv })); });
+  const vivo = await nodoFalso('sano');
+  nodo.registrarReservas([mudo.url, vivo.url], 1, 'prueba-mudo');
+  const pm = nodo.proveedor(mudo.url, { staticNetwork: true });
+  const t0 = Date.now();
+  let saldoMudo = null;
+  try { saldoMudo = String(await pm.getBalance('0x0000000000000000000000000000000000000000')); } catch (e) { saldoMudo = 'ERR ' + e.message; }
+  const tardo = Date.now() - t0;
+  comprueba('nodo mudo: acaba usando el vivo', saldoMudo, '42');
+  comprueba('nodo mudo: no tarda mas de 15 s', tardo < 15000, true);
+  pm.destroy(); mudo.srv.close(); vivo.srv.close();
+
+  comprueba('esSaltable: un tiempo agotado hace cambiar de nodo', nodo.esSaltable({ code: 'TIMEOUT' }), true);
+  comprueba('esSaltable: un revert NO hace cambiar de nodo', nodo.esSaltable({ code: 'CALL_EXCEPTION' }), false);
+
   comprueba('esLimite reconoce el error de tenderly', nodo.esLimite({ code: 'SERVER_ERROR', message: 'exceeded maximum retry limit', info: { responseStatus: '599 CLIENT ESCALATED SERVER ERROR (429 Too Many Requests; exceeded maximum retry limit)' } }), true);
   comprueba('esLimite no confunde un revert', nodo.esLimite({ code: 'CALL_EXCEPTION', message: 'execution reverted' }), false);
 
