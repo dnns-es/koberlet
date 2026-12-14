@@ -19,6 +19,11 @@
 // desconocido» de relleno, «destino», «2 minutos»…).
 
 const ERRORES_EN = [
+  // --- 2.17.1: nodos saturados y topes de tiempo ---
+  [/^Sin respuesta de ([\s\S]*) en (\d+) s$/, 'No response from $1 in $2 s'],
+  [/^No se pudo calcular el pago del puente \(el nodo de Ethereum no respondio\)\. No se ha enviado nada: espera un minuto y repite\. Detalle: ([\s\S]*)$/, 'Could not calculate the bridge fee (the Ethereum node did not respond). Nothing was sent: wait a minute and try again. Detail: $1'],
+  [/^el nodo limita las peticiones \(([\s\S]*)\)$/, 'the node is rate-limiting requests ($1)'],
+  [/^el nodo limita las peticiones: ([\s\S]*)$/, 'the node is rate-limiting requests: $1'],
   // --- USDT de Tron → KDA (lib/tron2kda.js y su parte de main) ---
   [/^Elige tu wallet de Tron\.$/, 'Choose your Tron wallet.'],
   [/^Elige una wallet de Ethereum para el paso intermedio\.$/, 'Choose an Ethereum wallet for the intermediate step.'],

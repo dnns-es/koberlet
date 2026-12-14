@@ -1,0 +1,7 @@
+{
+  "notes": "The bridge from Ethereum no longer stops when an Ethereum server is busy: it switches to another one by itself. Balances no longer hang on a slow server. / El puente desde Ethereum ya no se corta cuando un servidor de Ethereum está saturado: cambia solo a otro. Los saldos ya no se quedan colgados por un servidor lento.",
+  "notes_i18n": {
+    "es": "PUENTE MÁS AGUANTADOR\n\n- Envíos de Ethereum a Kadena: si el servidor de Ethereum responde «demasiadas peticiones» (429), Koberlet pasa solo al siguiente y sigue, en vez de cortar el envío.\n- Si no se puede calcular el pago del puente, el envío se detiene sin gastar nada, en vez de salir y revertir quemando gas.\n- Los saldos ya no se quedan en «Cargando saldos…» si un servidor no contesta: esa tarjeta sale con aviso y el resto carga.",
+    "en": "A STURDIER BRIDGE\n\n- Ethereum to Kadena transfers: if the Ethereum server answers \"too many requests\" (429), Koberlet switches to the next one by itself and carries on, instead of stopping the transfer.\n- If the bridge fee cannot be calculated, the transfer stops without spending anything, instead of going out and reverting while burning gas.\n- Balances no longer hang on \"Loading balances…\" when a server does not answer: that card shows a warning and the rest loads."
+  }
+}

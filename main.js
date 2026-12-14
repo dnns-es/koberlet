@@ -429,7 +429,7 @@ async function refreshPrices() {
   const ids = 'kadena,ethereum,binancecoin,polygon-ecosystem-token,usd-coin,tether,dai,wrapped-bitcoin,tron';
   let m = {};
   try {
-    const r = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=' + ids + '&vs_currencies=' + FIATS.join(',') + '&include_24hr_change=true');
+    const r = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=' + ids + '&vs_currencies=' + FIATS.join(',') + '&include_24hr_change=true', { signal: AbortSignal.timeout(10000) });
     const j = await r.json();
     for (const k of Object.keys(j)) {
       const e = { chg: j[k].usd_24h_change, fuente: 'coingecko' };
@@ -444,7 +444,7 @@ async function refreshPrices() {
   if (!m.kadena || !(Number(m.kadena.usd) > 0)) {
     try {
       const { cfg, c } = cfgDca();
-      const res = await ordenes.reservas(cfg, parOrdenes(c));
+      const res = await tope(ordenes.reservas(cfg, parOrdenes(c)), 'el pool', 10000);
       m = { ..._priceCache.full, ...m, ...precios.respaldo(res.precio, cargarRazones()) };
     } catch (_) { /* ni pool: se mantiene la ultima */ }
   }
@@ -965,6 +965,14 @@ ipcMain.handle('wallet:export', (_e, { passphrase, walletId, chain }) => {
 const motivo = (e) => String((e && (e.shortMessage || e.message)) || e || 'error').replace(/\s+/g, ' ').slice(0, 160);
 
 // Dashboard: un BLOQUE (tarjeta) por cada red de cada wallet visible. Varias wallets a la vez.
+// TOPE DE TIEMPO (2.17.1). Ninguna lectura de saldos tenia limite: un solo nodo colgado dejaba
+// el panel en «Cargando saldos…» para siempre (07-12-2026). Con tope, esa tarjeta sale con error
+// y las demas cargan. 20 s sobra: una lectura normal tarda menos de 1.
+function tope(promesa, que, ms = 20000) {
+  let t;
+  const reloj = new Promise((_, no) => { t = setTimeout(() => no(new Error('Sin respuesta de ' + que + ' en ' + Math.round(ms / 1000) + ' s')), ms); });
+  return Promise.race([promesa, reloj]).finally(() => clearTimeout(t));
+}
 ipcMain.handle('balances', async () => {
   if (!unlocked) throw new Error('bloqueado');
   const c = loadConfig();
@@ -975,16 +983,16 @@ ipcMain.handle('balances', async () => {
     if (w.kind === 'kda' && w.kda) {
       for (const net of c.kda.networks.filter(n => n.enabled)) {
         try {
-          const k = await kda.getBalance(w.kda.account, { node: net.node, networkId: net.networkId, chains: c.kda.chains });
+          const k = await tope(kda.getBalance(w.kda.account, { node: net.node, networkId: net.networkId, chains: c.kda.chains }), 'Kadena');
           let tokens = [];
           if (net.fork) { // el fork tiene los tokens del puente (kb-*) en chain 2
-            const kbs = await bridge.getKadenaBalances({ node: net.node, networkId: net.networkId, chain: c.bridge.kda.chain, routes: c.bridge.routes, account: w.kda.account });
+            const kbs = await tope(bridge.getKadenaBalances({ node: net.node, networkId: net.networkId, chain: c.bridge.kda.chain, routes: c.bridge.routes, account: w.kda.account }), 'el puente');
             tokens = kbs.filter(t => t.balance > 0).map(t => { const rt = c.bridge.routes.find(r => r.symbol === t.symbol); return { symbol: 'kb-' + t.symbol, amount: t.balance, usd: t.balance * px(rt.cg) }; });
           }
           // Tokens fungibles KDA del catálogo del código (PCO y futuros). Se muestran SIEMPRE
           // (aunque 0) porque son una lista curada: así el usuario ve que están soportados.
           if (Array.isArray(net.tokens) && net.tokens.length) {
-            const kt = await kda.getTokenBalances(w.kda.account, { node: net.node, networkId: net.networkId, tokens: net.tokens });
+            const kt = await tope(kda.getTokenBalances(w.kda.account, { node: net.node, networkId: net.networkId, tokens: net.tokens }), 'los tokens');
             for (const t of kt) {
               const def = net.tokens.find(x => x.symbol === t.symbol) || {};
               if (def.soloConSaldo && !(t.amount > 0)) continue;
@@ -996,9 +1004,9 @@ ipcMain.handle('balances', async () => {
           // Si el mercado no se puede leer, la tarjeta sale igual sin estas filas.
           if (net.fork) {
             try {
-              const { m, cfg: dcfg } = await mercadoDex();
+              const { m, cfg: dcfg } = await tope(mercadoDex(), 'el Mercado');
               const ya = new Set(tokens.map(t => String(t.symbol).toLowerCase()));
-              const s = await dex.saldosMercado(dcfg, w.kda.account, m.tokens.map(t => t.modulo));
+              const s = await tope(dex.saldosMercado(dcfg, w.kda.account, m.tokens.map(t => t.modulo)), 'el Mercado');
               for (const t of m.tokens) {
                 const v = s[t.modulo];
                 if (!(v > 0) || ya.has(String(t.simbolo).toLowerCase())) continue;
@@ -1015,7 +1023,7 @@ ipcMain.handle('balances', async () => {
     } else if (w.kind === 'evm' && w.eth) {
       for (const n of c.evm.filter(x => x.enabled)) {
         try {
-          const b = await eth.getBalances(w.eth.address, { rpc: await rpcDe(n), tokens: n.tokens });
+          const b = await tope((async () => eth.getBalances(w.eth.address, { rpc: await rpcDe(n), tokens: n.tokens }))(), n.name);
           const tokens = b.tokens.map(t => ({ ...t, usd: t.amount * px((n.tokens.find(x => x.symbol === t.symbol) || {}).cg) }));
           const nativeUsd = b.native * px(n.cg);
           const usd = nativeUsd + tokens.reduce((s, t) => s + t.usd, 0);
@@ -1027,7 +1035,7 @@ ipcMain.handle('balances', async () => {
       const n = c.tron;
       const base = { walletId: w.id, walletLabel: w.label, kind: 'tron', key: 'tron', name: n.name, color: n.color, symbol: n.symbol, address: w.tron.address };
       try {
-        const b = await tron.getBalances(w.tron.address, n);
+        const b = await tope(tron.getBalances(w.tron.address, n), 'Tron');
         // Los tokens se enseñan aunque estén a 0 (lista curada): así se ve que USDT está soportado.
         const tokens = b.tokens.map(t => ({ ...t, usd: t.amount * px((n.tokens.find(x => x.address === t.address) || {}).cg) }));
         const nativeUsd = b.native * px(n.cg);
