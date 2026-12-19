@@ -1122,8 +1122,26 @@ const MONEDAS = {
   gbp: { iso: 'GBP', simbolo: '£', nombre: 'Libra' },
   chf: { iso: 'CHF', simbolo: 'Fr.', nombre: 'Franco suizo' }
 };
+// LA PRIMERA VEZ, LA DEL APARATO (19-12-2026). Antes arrancaba siempre en euros, que es lo
+// que usa quien escribe esto, y a un inglés o a un americano le salía el total en una moneda
+// que no es la suya hasta que lo descubría en Ajustes. Se mira la región del sistema y se
+// elige entre las cuatro que hay; en cuanto alguien toque el selector, manda lo guardado.
+// Fuera de Europa se enseña el dólar, que es la vara de medir con la que cotiza una cripto.
+function monedaDelSistema() {
+  const EURO = ['ES', 'DE', 'FR', 'IT', 'PT', 'NL', 'IE', 'AT', 'BE', 'FI', 'GR', 'SK', 'SI', 'LV', 'LT', 'EE', 'LU', 'CY', 'MT', 'HR', 'AD', 'MC', 'SM', 'VA', 'ME', 'XK'];
+  try {
+    const l = (navigator.languages && navigator.languages[0]) || navigator.language || '';
+    const reg = (new Intl.Locale(l).region || l.split('-')[1] || '').toUpperCase();
+    if (reg === 'GB') return 'gbp';
+    if (reg === 'CH' || reg === 'LI') return 'chf';
+    if (EURO.includes(reg)) return 'eur';
+    if (reg) return 'usd';
+    // Sin región en el idioma («es» a secas): el idioma ya dice bastante.
+    return /^en/i.test(l) ? 'usd' : 'eur';
+  } catch (_) { return 'eur'; }
+}
 let FIAT = localStorage.getItem('koberlet-fiat');
-if (!MONEDAS[FIAT]) FIAT = 'eur';
+if (!MONEDAS[FIAT]) FIAT = monedaDelSistema();
 
 // Cuánto vale un dólar en la moneda elegida. Los saldos se calculan en dólares
 // en el proceso principal (y así siguen: ese cálculo está probado), y aquí solo

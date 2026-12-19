@@ -30,6 +30,14 @@ function nodoFalso(modo) {
         if (modo === 'json429') return { jsonrpc: '2.0', id: x.id, error: { code: -32005, message: 'rate limit exceeded' } };
         if (x.method === 'eth_chainId') return { jsonrpc: '2.0', id: x.id, result: modo === 'otraCadena' ? '0x38' : '0x1' };
         if (modo === 'revert' && x.method === 'eth_call') return { jsonrpc: '2.0', id: x.id, error: { code: 3, message: 'execution reverted', data: '0x' } };
+        // Una llamada a contrato devuelve una palabra de 32 bytes, no un numero suelto:
+        // con '0x2a' ethers no puede descodificar y el token se da por ilegible. Se
+        // contesta por el selector: decimals() -> 18, balanceOf() -> 1 token entero.
+        if (x.method === 'eth_call') {
+          const dato = String((x.params && x.params[0] && x.params[0].data) || '');
+          const palabra = (n) => '0x' + n.toString(16).padStart(64, '0');
+          return { jsonrpc: '2.0', id: x.id, result: dato.startsWith('0x313ce567') ? palabra(18n) : palabra(10n ** 18n) };
+        }
         return { jsonrpc: '2.0', id: x.id, result: '0x2a' };
       });
       res.writeHead(200, { 'content-type': 'application/json' });
@@ -73,6 +81,25 @@ function nodoFalso(modo) {
   comprueba('nodo mudo: acaba usando el vivo', saldoMudo, '42');
   comprueba('nodo mudo: no tarda mas de 15 s', tardo < 15000, true);
   pm.destroy(); mudo.srv.close(); vivo.srv.close();
+
+  // --- Cuantas peticiones cuesta leer una cartera de Ethereum (19-12-2026) -------
+  // El 429 que le saltaba a un usuario era POR SU IP: los nodos gratis cuentan por ahi, y
+  // Koberlet se lo gastaba el solo preguntando por cada token DOS cosas -cuanto tengo y
+  // cuantos decimales tiene- en cada refresco y por cada cartera. Los decimales no cambian
+  // nunca: se preguntan una vez. Y los tokens se piden a la vez, para que vayan en el mismo
+  // envio. Si alguien deshace cualquiera de las dos, las peticiones se multiplican otra vez
+  // y el usuario lo nota como «el nodo limita las peticiones», no como una lentitud.
+  const eth = require('../lib/eth');
+  const cuenta = await nodoFalso('sano');
+  const dosTokens = [{ symbol: 'USDC', address: '0x' + '1'.repeat(40) }, { symbol: 'USDT', address: '0x' + '2'.repeat(40) }];
+  const cuantas = () => cuenta.llamadas.filter(m => m === 'eth_call').length;
+  await eth.getBalances('0x' + 'a'.repeat(40), { rpc: cuenta.url, tokens: dosTokens, chainId: 31337 });
+  const primera = cuantas();
+  await eth.getBalances('0x' + 'b'.repeat(40), { rpc: cuenta.url, tokens: dosTokens, chainId: 31337 });
+  const segunda = cuantas() - primera;
+  comprueba('la primera lectura pregunta saldo y decimales de cada token', primera, 4);
+  comprueba('la segunda ya NO vuelve a preguntar los decimales', segunda, 2);
+  cuenta.srv.close();
 
   comprueba('esSaltable: un tiempo agotado hace cambiar de nodo', nodo.esSaltable({ code: 'TIMEOUT' }), true);
   comprueba('esSaltable: un revert NO hace cambiar de nodo', nodo.esSaltable({ code: 'CALL_EXCEPTION' }), false);

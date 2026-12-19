@@ -121,8 +121,16 @@ const DEFAULT_CONFIG = {
     // plan gratis; como el puente pide los 4 saldos de golpe, fallaba el grupo entero y los cuatro
     // tokens salian a CERO, que en una cartera es de lo peor que puede pasar. Recambio valido = sirve
     // bloques por numero Y aguanta grupos de 20. Comprobado asi antes de poner este.
+    // 19-12-2026: el 429 que le saltaba a un usuario es POR SU IP, no del nodo (desde aqui los
+    // mismos nodos contestaban 200). Con tres reservas, un rato de limite las agotaba. Se probaron
+    // uno a uno -bloque por numero, bloque VIEJO con transacciones dentro, y grupo de 3 mezclando
+    // saldo y balanceOf- y pasan los seis de la lista. Fuera quedaron: 1rpc.io y eth.merkle.io
+    // (429 a la primera), llamarpc (525), ankr (pide clave), flashbots (el eth_call en grupo falla)
+    // y eth-pokt (no sirve bloques). publicnode VUELVE: lo que lo echo en 2.14 era que no servia
+    // bloques por numero, y hoy los sirve, viejos y con transacciones incluidas.
     { key: 'eth', name: 'Ethereum', enabled: true, rpc: 'https://eth-mainnet.public.blastapi.io', chainId: 1,
-      reservas: ['https://eth.drpc.org', 'https://rpc.mevblocker.io', 'https://gateway.tenderly.co/public/mainnet'], symbol: 'ETH', cg: 'ethereum', color: '#627eea',
+      reservas: ['https://ethereum-rpc.publicnode.com', 'https://cloudflare-eth.com', 'https://eth.rpc.blxrbdn.com',
+                 'https://eth.drpc.org', 'https://rpc.mevblocker.io', 'https://gateway.tenderly.co/public/mainnet'], symbol: 'ETH', cg: 'ethereum', color: '#627eea',
       tokens: [{ symbol: 'USDC', address: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', cg: 'usd-coin' }, { symbol: 'USDT', address: '0xdAC17F958D2ee523a2206206994597C13D831ec7', cg: 'tether' },
                // kb-KDA: el KDA que cruza el puente Kinesis hacia Ethereum (12 decimales; se leen del contrato). Sin esto
                // la wallet de Ethereum no lo enseñaba ni dejaba enviarlo, aunque el puente si lo trajera (2.16.9).
@@ -321,13 +329,16 @@ const loadConfig = () => {
   // por numero. Hay que soltarlo a mano, una sola vez. Del minimo alcance posible: solo la red 'eth' y
   // solo si lo guardado es EXACTAMENTE ese endpoint, para no pisarle a nadie un nodo elegido a conciencia.
   // Los de Arbitrum/Base/BNB/Polygon de publicnode siguen bien y no se tocan.
-  //  - ethereum-rpc.publicnode.com dejo de dar bloques por numero (rompe la espera de la tx).
+  //  - (vacia) 19-12-2026: ethereum-rpc.publicnode.com estuvo aqui desde la 2.14 porque dejo de
+  //    dar bloques por numero y rompia la espera de la tx. Vuelto a medir hoy: sirve el ultimo
+  //    bloque, uno viejo, y uno viejo CON las transacciones dentro, que es justo lo que pide
+  //    tx.wait(). Arreglado, asi que sale de aqui y entra como reserva.
   // OJO al anadir: esta lista es para nodos INSERVIBLES, y quitarle a alguien el nodo que ha
   // elegido es intrusivo. eth.drpc.org estuvo aqui unas horas porque rechazaba los grupos de mas
   // de 3 llamadas y pintaba cuatro saldos a cero; desde que lib/evmnodo.js limita el tamano del
   // grupo funciona perfectamente (medido: 6 de 6 lecturas correctas), asi que ya no pinta nada
   // aqui. Si un nodo se arregla, sale de la lista; si no, no es un nodo inservible, es una mania.
-  const NODOS_ETH_INSERVIBLES = ['https://ethereum-rpc.publicnode.com'];
+  const NODOS_ETH_INSERVIBLES = [];
   c.evm = DEFAULT_CONFIG.evm.map(n => {
     const s = savedEvm ? savedEvm.find(x => x.key === n.key) : null;
     const suyo = (s && httpsOk(s.rpc) && !(n.key === 'eth' && NODOS_ETH_INSERVIBLES.includes(s.rpc))) ? s.rpc : null;
@@ -617,7 +628,7 @@ ipcMain.handle('visor:cuenta', async (_e, { red, direccion } = {}) => {
     const salidas = [];
     for (const net of c.evm.filter((n) => n.enabled)) {
       try {
-        const b = await eth.getBalances(direccion, { rpc: await rpcDe(net), tokens: net.tokens });
+        const b = await eth.getBalances(direccion, { rpc: await rpcDe(net), tokens: net.tokens, chainId: net.chainId });
         salidas.push({ red: net.name, color: net.color, nativo: b.native, simbolo: net.symbol,
                        usd: b.native * px(net.cg), tokens: (b.tokens || []).map((t) => ({ ...t, usd: t.amount * px(t.cg) })) });
       } catch (_) { /* esa red no responde: se sigue con las demas */ }
@@ -890,7 +901,7 @@ ipcMain.handle('seed:accounts', async (_e, { mnemonic, kind, net, start, count }
     return Promise.all(idxs.map(async (i) => {
       const e = wallets.deriveEth(mnemonic, i);
       let amount = 0;
-      try { const b = await eth.getBalances(e.address, { rpc: await rpcDe(nd), tokens: nd.tokens }); amount = b.native + b.tokens.reduce((sm, t) => sm + t.amount, 0); } catch (_) {}
+      try { const b = await eth.getBalances(e.address, { rpc: await rpcDe(nd), tokens: nd.tokens, chainId: nd.chainId }); amount = b.native + b.tokens.reduce((sm, t) => sm + t.amount, 0); } catch (_) {}
       return { index: i, method: 'evm', id: e.address, amount, unit: nd.symbol };
     }));
   }
@@ -979,6 +990,25 @@ ipcMain.handle('balances', async () => {
   const prices = await getPrices();
   const px = (id) => prices[id] || 0;
   const blocks = []; let total = 0;
+
+  // LAS CARTERAS DE ETHEREUM, TODAS A LA VEZ (19-12-2026). Iban una detras de otra dentro del
+  // bucle, y cada una abria su propio viaje al nodo: con cuatro carteras eran cuatro tandas
+  // seguidas contra el MISMO servidor gratis, que cuenta las peticiones por IP y respondia 429
+  // «demasiadas peticiones» aunque desde fuera estuviera perfecto. Lanzadas juntas, ethers las
+  // agrupa en los mismos envios y el panel hace una fraccion de las peticiones. Se guardan las
+  // promesas y abajo se esperan EN ORDEN, asi que las tarjetas salen colocadas igual que antes.
+  const evmPedidos = new Map();
+  for (const w of shownWallets()) {
+    if (w.kind !== 'evm' || !w.eth) continue;
+    for (const n of c.evm.filter(x => x.enabled)) {
+      const p = tope((async () => eth.getBalances(w.eth.address, { rpc: await rpcDe(n), tokens: n.tokens, chainId: n.chainId }))(), n.name);
+      // Sin esto, una red que falle antes de que nadie la espere sale por consola como
+      // «unhandled rejection» y en Electron eso se ve. El error se guarda y se suelta al esperar.
+      p.catch(() => {});
+      evmPedidos.set(w.id + '|' + n.key, p);
+    }
+  }
+
   for (const w of shownWallets()) {
     if (w.kind === 'kda' && w.kda) {
       for (const net of c.kda.networks.filter(n => n.enabled)) {
@@ -1023,7 +1053,7 @@ ipcMain.handle('balances', async () => {
     } else if (w.kind === 'evm' && w.eth) {
       for (const n of c.evm.filter(x => x.enabled)) {
         try {
-          const b = await tope((async () => eth.getBalances(w.eth.address, { rpc: await rpcDe(n), tokens: n.tokens }))(), n.name);
+          const b = await evmPedidos.get(w.id + '|' + n.key);
           const tokens = b.tokens.map(t => ({ ...t, usd: t.amount * px((n.tokens.find(x => x.symbol === t.symbol) || {}).cg) }));
           const nativeUsd = b.native * px(n.cg);
           const usd = nativeUsd + tokens.reduce((s, t) => s + t.usd, 0);

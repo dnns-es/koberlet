@@ -94,5 +94,27 @@ prueba('el mismo factor salga de la moneda que salga', () => {
   assert.strictEqual(fx('eur'), desde('ethereum'));
 });
 
+// --- LA MONEDA DE FABRICA, LA DEL APARATO (19-12-2026) -----------------------------
+//
+// Antes se arrancaba siempre en euros. A un ingles o a un americano le salia el total en
+// una moneda que no es la suya, y un total en otra moneda no se lee como un error: se lee
+// como una cifra. Esto comprueba que la region del sistema elige bien entre las cuatro.
+const trozoSis = fuente.match(/function monedaDelSistema\(\) \{[\s\S]*?\n\}/);
+assert.ok(trozoSis, 'no se encuentra monedaDelSistema en renderer/app.js');
+function conIdioma(lang) {
+  // eslint-disable-next-line no-eval
+  return eval('(function(){ const navigator = { language: ' + JSON.stringify(lang) + ', languages: [' + JSON.stringify(lang) + '] }; return ' + trozoSis[0] + '; })()')();
+}
+
+prueba('Espana: euro', () => assert.strictEqual(conIdioma('es-ES'), 'eur'));
+prueba('Alemania: euro', () => assert.strictEqual(conIdioma('de-DE'), 'eur'));
+prueba('Reino Unido: libra', () => assert.strictEqual(conIdioma('en-GB'), 'gbp'));
+prueba('Suiza: franco', () => assert.strictEqual(conIdioma('de-CH'), 'chf'));
+prueba('Estados Unidos: dolar', () => assert.strictEqual(conIdioma('en-US'), 'usd'));
+prueba('Mexico: dolar, que es con lo que cotiza una cripto', () => assert.strictEqual(conIdioma('es-MX'), 'usd'));
+prueba('idioma sin region: ingles -> dolar', () => assert.strictEqual(conIdioma('en'), 'usd'));
+prueba('idioma sin region: espanol -> euro', () => assert.strictEqual(conIdioma('es'), 'eur'));
+prueba('un idioma inventado no revienta', () => assert.ok(['eur', 'usd', 'gbp', 'chf'].includes(conIdioma('xx-ZZZZZ'))));
+
 console.log(casos.join('\n'));
 console.log(process.exitCode ? 'Moneda de referencia: HAY FALLOS.' : 'Moneda de referencia: todas las comprobaciones pasan.');

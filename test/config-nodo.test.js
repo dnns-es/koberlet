@@ -48,17 +48,24 @@ function comprueba(nombre, dio, esperado) {
 const guarda = (cfg) => fs.writeFileSync(CFG, JSON.stringify(cfg));
 const borra = () => { try { fs.unlinkSync(CFG); } catch (_) {} };
 const red = (c, k) => c.evm.find(n => n.key === k).rpc;
-// El nodo que dejo de servir bloques por numero. Se escribe aqui a proposito: si algun dia
-// vuelve a ser el de fabrica, este test lo canta.
-const ROTO = 'https://ethereum-rpc.publicnode.com';
+// El nodo que en 2026-09 dejo de servir bloques por numero y estuvo apartado hasta el
+// 19-12-2026, cuando se volvio a medir y ya los servia (ultimo, viejo, y viejo con las
+// transacciones dentro). Hoy es una reserva mas, y por eso este test comprueba lo contrario
+// que antes: que un nodo que funciona NO se le quita a quien lo tenga elegido.
+const ANTES_ROTO = 'https://ethereum-rpc.publicnode.com';
 
 (async () => {
   // --- 1. De fabrica ------------------------------------------------------------
   borra();
   let cfg = await manejadores['config:get']();
   let puente = await manejadores['bridge:config']();
-  comprueba('el nodo de fabrica NO es el que se cayo', red(cfg, 'eth') === ROTO, false);
+  comprueba('el nodo de fabrica es https', red(cfg, 'eth').startsWith('https://'), true);
   comprueba('el puente arranca con el mismo nodo que la red Ethereum', puente.evm.rpc, red(cfg, 'eth'));
+  // Las reservas son lo que salva el panel cuando el de fabrica contesta «demasiadas
+  // peticiones». Con tres se agotaban en un rato malo (19-12-2026).
+  const reservasEth = cfg.evm.find(n => n.key === 'eth').reservas || [];
+  comprueba('Ethereum tiene al menos 5 nodos de reserva', reservasEth.length >= 5, true);
+  comprueba('  ...sin repetir el de fabrica', reservasEth.includes(red(cfg, 'eth')), false);
 
   // --- 2. Lo que ponga el usuario en Ajustes manda, y llega al puente ------------
   guarda({ evm: [{ key: 'eth', enabled: true, rpc: 'https://nodo-del-usuario.example' }] });
@@ -67,14 +74,15 @@ const ROTO = 'https://ethereum-rpc.publicnode.com';
   comprueba('la red Ethereum usa el nodo del usuario', red(cfg, 'eth'), 'https://nodo-del-usuario.example');
   comprueba('y el PUENTE tambien (antes iba por su cuenta)', puente.evm.rpc, 'https://nodo-del-usuario.example');
 
-  // --- 3. El nodo inservible guardado se suelta ----------------------------------
-  guarda({ evm: [{ key: 'eth', enabled: true, rpc: ROTO }, { key: 'pol', enabled: false, rpc: 'https://polygon-bor-rpc.publicnode.com' }] });
+  // --- 3. Un nodo que vuelve a funcionar se le DEVUELVE a quien lo tenia ---------
+  // La lista de inservibles esta hoy vacia a proposito: el unico que hubo volvio a servir
+  // bloques. Quitarle el nodo a alguien solo se justifica mientras el nodo este roto.
+  guarda({ evm: [{ key: 'eth', enabled: true, rpc: ANTES_ROTO }, { key: 'pol', enabled: false, rpc: 'https://polygon-bor-rpc.publicnode.com' }] });
   cfg = await manejadores['config:get']();
   puente = await manejadores['bridge:config']();
-  comprueba('el nodo roto guardado se descarta', red(cfg, 'eth') === ROTO, false);
-  comprueba('  ...y el puente tampoco se queda con el', puente.evm.rpc === ROTO, false);
-  // Solo se suelta el de Ethereum: los demas de publicnode siguen sirviendo bloques.
-  comprueba('  ...pero a Polygon no se le toca', red(cfg, 'pol'), 'https://polygon-bor-rpc.publicnode.com');
+  comprueba('el nodo que se arreglo ya no se le quita a nadie', red(cfg, 'eth'), ANTES_ROTO);
+  comprueba('  ...y el puente va por el mismo', puente.evm.rpc, ANTES_ROTO);
+  comprueba('  ...y a Polygon se le respeta el suyo', red(cfg, 'pol'), 'https://polygon-bor-rpc.publicnode.com');
 
   // --- 4. Un nodo elegido a proposito NO se pisa ---------------------------------
   // La lista es de nodos INSERVIBLES. Quitarle a alguien un nodo que funciona es intrusivo,
