@@ -1,0 +1,7 @@
+{
+  "notes": "The external signing window (WalletConnect) no longer runs off the screen: Sign and Reject are always visible. / La ventana de firma externa (WalletConnect) ya no se sale de la pantalla: Firmar y Rechazar se ven siempre.",
+  "notes_i18n": {
+    "es": "FIRMA DESDE UNA WEB\n\n- Cuando una web pide firmar, la ventana ya no crece hasta salirse de la pantalla: la contraseña de la bóveda y los botones Firmar y Rechazar quedan siempre a la vista.\n- El detalle de la operación se desplaza dentro de la ventana, y el código en crudo que manda la web va recogido con su propio desplazamiento.",
+    "en": "SIGNING FROM A WEBSITE\n\n- When a website asks you to sign, the window no longer grows off the screen: the vault password and the Sign and Reject buttons are always visible.\n- The operation detail scrolls inside the window, and the raw code sent by the website is boxed with its own scrollbar."
+  }
+}

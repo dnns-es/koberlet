@@ -664,3 +664,13 @@ body.focus-mode .netcard.focused .nc-expand{display:none}   /* ya estás ampliad
 .act-btn.t-2kda{flex:1 1 100%;color:#EB0029;border-color:#f3c2c8;background:#fff7f8}
 .act-btn.t-2kda:hover{border-color:#EB0029}
 :root[data-theme="dark"] .act-btn.t-2kda{color:#ff5a6e;border-color:#5a2a31;background:var(--card)}
+
+/* Firma externa (WalletConnect): el comando que manda la web puede ser largo y la
+   tarjeta crecia hasta salirse de la pantalla, dejando la contraseña y el boton de
+   Firmar fuera, sin poder llegar a ellos (19-12-2026). Ahora la tarjeta no pasa del
+   alto de la ventana, solo el detalle se desplaza, y el codigo en crudo va limitado:
+   quien quiera verlo entero lo desplaza ahi dentro. */
+#modal-wc-firma .card{display:flex;flex-direction:column;max-height:92vh}
+#wc-f-detalle{flex:1 1 auto;min-height:0;overflow-y:auto}
+#wc-f-detalle pre{max-height:8.5em;overflow:auto}
+#modal-wc-firma #wc-f-pass-row,#modal-wc-firma #wc-f-btns,#modal-wc-firma #wc-f-msg{flex:0 0 auto}
