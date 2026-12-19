@@ -1,0 +1,7 @@
+{
+  "notes": "Companion release: on mobile the eye now hides the all-wallets total too. Nothing changes on the desktop. / Versión de acompañamiento: en el móvil el ojito ya tapa también el total de todas las carteras. En el escritorio no cambia nada.",
+  "notes_i18n": {
+    "es": "ACOMPAÑA AL ARREGLO DEL MOVIL\n\n- En el escritorio no cambia nada: sube el numero para ir igual que el movil, donde la 2.18.0 dejaba a la vista la cifra del total de todas las carteras aunque el ojito estuviera cerrado.",
+    "en": "COMPANION TO THE MOBILE FIX\n\n- Nothing changes on the desktop: the number goes up to stay in step with mobile, where 2.18.0 left the all-wallets total readable even with the eye closed."
+  }
+}
